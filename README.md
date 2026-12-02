@@ -3,12 +3,11 @@
 [![npm](https://img.shields.io/npm/v/capacitor-widget-bridge)](https://www.npmjs.com/package/capacitor-widget-bridge)
 [![bundle size](https://img.shields.io/bundlephobia/minzip/capacitor-widget-bridge)](https://bundlephobia.com/result?p=capacitor-widget-bridge)
 [![License: MIT](https://img.shields.io/npm/l/capacitor-widget-bridge)](./LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-orange)](#-platform-behavior)
-[![Capacitor](https://img.shields.io/badge/capacitor-8.x-blue)](https://capacitorjs.com/)
+[![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-orange)](#-platform-setup)
+[![Capacitor](https://img.shields.io/badge/capacitor-9.x-blue)](https://capacitorjs.com/)
 
 A Capacitor plugin to interact with WidgetKit (iOS) and App Widgets (Android).
-Allows your Capacitor app to store data in shared user defaults (iOS) or shared preferences (Android),
-and update timeline widgets on both platforms.
+Store strings that your app and its widgets can read, then request a widget refresh from your Capacitor app.
 
 ## 🎬 Demo
 
@@ -19,40 +18,65 @@ and update timeline widgets on both platforms.
 
 ## 🚀 Install
 
+| Capacitor | Plugin | Minimum versions |
+| --- | --- | --- |
+| 9.x | `capacitor-widget-bridge@^9` | iOS 16, Android 8 (API 26) |
+| 8.x | `capacitor-widget-bridge@^8` | iOS 15, Android 7 (API 24) |
+
+Capacitor 9 requires Node.js 24 or later, Xcode 27 or later for iOS, and Android SDK 37 for Android builds. [Capacitor 9 upgrade guide](https://capacitorjs.com/docs/updating/9-0)
+
 ```bash
-npm install capacitor-widget-bridge
+npm install capacitor-widget-bridge@^9
 npx cap sync
 ```
 
-## 🙏 Credits
-
-Inspired by [0xn33t](https://github.com/0xn33t/capacitor-widgetsbridge-plugin), who created the original iOS WidgetKit bridge.  
-This plugin extends it with Android support and multi-platform improvements. Thank you for the groundwork!
+When upgrading an existing app, migrate it to Capacitor 9 first, then update the plugin and sync both native projects. Keep using the same App Group or SharedPreferences file name and keys to read data saved by the previous version. See the [changelog](./CHANGELOG.md) for the plugin changes.
 
 ## 📱 Platform Setup
 
 ### iOS
 
-1. Enable App Groups in your Xcode project.
-2. Add your App Group ID (e.g., `group.your.bundle.id`) to `UserDefaultsOptions.group`.
-3. Create a Widget Extension using SwiftUI and define your widgets.
-4. Use `UserDefaults(suiteName:)` with your group ID in the widget.
-5. Call `WidgetBridgePlugin.reloadAllTimelines()` or `reloadTimelines(...)` after saving data.
+1. Create a WidgetKit extension and enable the same App Group for the app and widget targets in Xcode.
+2. Pass the App Group ID as `group` in JavaScript and read the value with `UserDefaults(suiteName:)` in the widget.
+3. Call `reloadAllTimelines()` after saving data, or call `reloadTimelines({ ofKind })` with the WidgetKit kind for a single widget.
+
+The plugin supports Swift Package Manager and includes a privacy manifest for shared App Group defaults. If your widget extension reads those defaults directly, include the required-reason declaration in the extension's privacy manifest too. See the [example widget](./example-app/ios/App/ExampleWidget) and [Apple’s required-reason API documentation](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
 
 ### Android
 
-1. Create one or more `AppWidgetProvider` classes (i.e., your widgets).
-2. Declare them in your `AndroidManifest.xml` with `<receiver ... />`.
-3. In your app’s JS code, register the widget classes:
+1. Create your `AppWidgetProvider` classes and declare them as receivers in `AndroidManifest.xml`.
+2. Register their fully qualified class names before calling `reloadAllTimelines()` or `requestWidget()`.
+
    ```ts
+   import { Capacitor } from '@capacitor/core';
+   import { WidgetBridgePlugin } from 'capacitor-widget-bridge';
+
    if (Capacitor.getPlatform() === 'android') {
-     WidgetBridgePlugin.setRegisteredWidgets({
+     await WidgetBridgePlugin.setRegisteredWidgets({
        widgets: ['com.example.plugin.MyWidget'],
      });
    }
    ```
-4. Call `WidgetBridgePlugin.setItem(...)` and then `reloadAllTimelines()` or `reloadTimelines(...)` to trigger updates.
-5. Use `SharedPreferences` in your widget code to read the data, using the same key/group as in JS.
+
+3. Read the value from `getSharedPreferences(group, Context.MODE_PRIVATE)` in your widget using the same `group` and `key` as in JavaScript.
+4. Call `reloadAllTimelines()` after writing, or pass the provider’s fully qualified class name to `reloadTimelines({ ofKind })`. On supported launchers, `requestWidget()` opens a pin request for the first registered provider.
+
+The package ships R8 consumer rules that preserve `AppWidgetProvider` class names used by JavaScript.
+
+### Write and refresh
+
+```ts
+import { WidgetBridgePlugin } from 'capacitor-widget-bridge';
+
+// Use your App Group ID on iOS and the matching SharedPreferences name on Android.
+const group = 'group.your.bundle.id';
+const { results: saved } = await WidgetBridgePlugin.setItem({ group, key: 'widgetText', value: 'Hello, widget!' });
+if (saved) {
+  await WidgetBridgePlugin.reloadAllTimelines();
+}
+```
+
+See the [example app](./example-app/README.md) for a runnable demo on both platforms.
 
 ## 📘 API
 
@@ -79,7 +103,8 @@ This plugin extends it with Android support and multi-platform improvements. Tha
 getItem(options: UserDefaultsOptions) => Promise<DataResults<any>>
 ```
 
-Returns the value from the user’s defaults/shared preferences associated with the specified key.
+Reads the stored string for the specified key. If the key is missing, iOS returns
+`results: null` and Android omits `results`.
 
 - iOS: Uses UserDefaults with app group support.
 - Android: Uses SharedPreferences with private app storage.
@@ -145,7 +170,7 @@ Removes the value from the user’s defaults/shared preferences associated with 
 reloadAllTimelines() => Promise<DataResults<boolean>>
 ```
 
-Reloads timelines for all configured widgets in the app.
+Requests a refresh for all configured widgets in the app. The OS schedules the update.
 
 - iOS: Triggers WidgetCenter reload.
 - Android: Triggers AppWidgetManager update using registered widget class names.
@@ -166,7 +191,7 @@ reloadTimelines(options: TimelinesOptions) => Promise<DataResults<boolean>>
 Reloads timelines for all widgets of a specified kind.
 
 - iOS: Triggers reload of specific widget kind.
-- Android: Triggers update for specific widget kinds if matched in registered widget class names.
+- Android: Takes the fully qualified class name of the widget provider.
 
 | Param         | Type                                                          |
 | ------------- | ------------------------------------------------------------- |
@@ -187,8 +212,7 @@ setRegisteredWidgets(options: RegisteredWidgetsOptions) => Promise<DataResults<b
 
 Registers widget provider class names for dynamic timeline updates on Android.
 
-- iOS: No-op.
-- Android: Used to register widget classes for reloadAllTimelines.
+- Android: Used by `reloadAllTimelines` and `requestWidget`.
 
 | Param         | Type                                                                          |
 | ------------- | ----------------------------------------------------------------------------- |
@@ -210,7 +234,7 @@ getCurrentConfigurations() => Promise<DataResults<any>>
 Retrieves current widget configurations.
 
 - iOS: Returns active widget info via WidgetCenter.
-- Android: Not supported (returns empty or dummy data).
+- Android: Returns `"not supported"`.
 
 **Returns:** <code>Promise&lt;<a href="#dataresults">DataResults</a>&lt;any&gt;&gt;</code>
 
@@ -227,12 +251,11 @@ requestWidget() => Promise<DataResults<boolean>>
 
 Requests the user to pin the widget to their home screen.
 
-- iOS: Not supported (no equivalent functionality).
-- Android: Uses AppWidgetManager's `requestPinAppWidget` to prompt the user to add a widget.
+On supported Android launchers, prompts the user to add the first registered widget.
 
 **Returns:** <code>Promise&lt;<a href="#dataresults">DataResults</a>&lt;boolean&gt;&gt;</code>
 
-**Since:** 7.0.0
+**Since:** 8.1.0
 
 --------------------
 
@@ -249,18 +272,18 @@ Requests the user to pin the widget to their home screen.
 
 #### UserDefaultsOptions
 
-| Prop        | Type                | Description                                                           | Since |
-| ----------- | ------------------- | --------------------------------------------------------------------- | ----- |
-| **`key`**   | <code>string</code> | The key whose value to retrieve from storage.                         | 7.0.0 |
-| **`group`** | <code>string</code> | User defaults database name which holds and organizes key/value pairs | 7.0.0 |
-| **`value`** | <code>string</code> | The value to set in storage with the associated key                   | 7.0.0 |
+| Prop        | Type                | Description                                                      | Since |
+| ----------- | ------------------- | ---------------------------------------------------------------- | ----- |
+| **`key`**   | <code>string</code> | The key whose value to retrieve from storage.                    | 7.0.0 |
+| **`group`** | <code>string</code> | iOS App Group identifier or Android SharedPreferences file name. | 7.0.0 |
+| **`value`** | <code>string</code> | The string to store. Required by `setItem`.                      | 7.0.0 |
 
 
 #### TimelinesOptions
 
-| Prop         | Type                | Description                                                                                                    | Since |
-| ------------ | ------------------- | -------------------------------------------------------------------------------------------------------------- | ----- |
-| **`ofKind`** | <code>string</code> | A string that identifies the widget and matches the value you used when you created the widget’s configuration | 7.0.0 |
+| Prop         | Type                | Description                                                                                | Since |
+| ------------ | ------------------- | ------------------------------------------------------------------------------------------ | ----- |
+| **`ofKind`** | <code>string</code> | The WidgetKit kind on iOS, or the widget provider's fully qualified class name on Android. | 7.0.0 |
 
 
 #### RegisteredWidgetsOptions
@@ -270,3 +293,7 @@ Requests the user to pin the widget to their home screen.
 | **`widgets`** | <code>string[]</code> | Fully qualified class names of widgets to register for updates. | 7.0.0 |
 
 </docgen-api>
+
+## Credits
+
+The iOS bridge was inspired by [capacitor-widgetsbridge-plugin](https://github.com/0xn33t/capacitor-widgetsbridge-plugin) by [0xn33t](https://github.com/0xn33t).

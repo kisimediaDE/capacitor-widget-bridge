@@ -12,7 +12,7 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "removeItem", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reloadAllTimelines", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reloadTimelines", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "getCurrentConfigurations", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getCurrentConfigurations", returnType: CAPPluginReturnPromise)
     ]
 
     @objc func getItem(_ call: CAPPluginCall) {
@@ -24,8 +24,7 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         if let defaults = UserDefaults(suiteName: group),
-            let value = defaults.string(forKey: key)
-        {
+            let value = defaults.string(forKey: key) {
             call.resolve(["results": value])
         } else {
             call.resolve(["results": NSNull()])
@@ -43,7 +42,6 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
 
         if let defaults = UserDefaults(suiteName: group) {
             defaults.set(value, forKey: key)
-            defaults.synchronize()
             call.resolve(["results": true])
         } else {
             call.resolve(["results": false])
@@ -60,7 +58,6 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
 
         if let defaults = UserDefaults(suiteName: group) {
             defaults.removeObject(forKey: key)
-            defaults.synchronize()
             call.resolve(["results": true])
         } else {
             call.resolve(["results": false])
@@ -83,27 +80,22 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func getCurrentConfigurations(_ call: CAPPluginCall) {
-        if #available(iOS 14.0, *) {
-            WidgetCenter.shared.getCurrentConfigurations { result in
-                guard case .success(let widgets) = result else {
-                    call.reject("Could not get current configurations")
-                    return
-                }
-
-                call.resolve([
-                    "results": widgets.map { widget in
-                        [
-                            "family": widget.family.description,
-                            "kind": widget.kind,
-                            "configuration": [
-                                "description": widget.configuration?.description
-                            ],
-                        ]
-                    }
-                ])
+        WidgetCenter.shared.getCurrentConfigurations { result in
+            guard case .success(let widgets) = result else {
+                call.reject("Could not get current configurations")
+                return
             }
-        } else {
-            call.unavailable("Not available in iOS 13 or earlier.")
+
+            let configurations: [PluginCallResultData] = widgets.map { widget in
+                [
+                    "family": widget.family.description,
+                    "kind": widget.kind,
+                    "configuration": [
+                        "description": widget.configuration?.description as Any? ?? NSNull()
+                    ]
+                ]
+            }
+            call.resolve(["results": configurations])
         }
     }
 }

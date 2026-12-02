@@ -21,10 +21,10 @@ class MyAppWidget : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.my_app_widget)
             views.setTextViewText(R.id.appwidget_text, widgetText)
 
-            // Optional: Open app on click
-            val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            val pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-            views.setOnClickPendingIntent(R.id.appwidget_text, pendingIntent)
+            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
+                val pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+                views.setOnClickPendingIntent(R.id.appwidget_text, pendingIntent)
+            }
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

@@ -1,6 +1,7 @@
 export interface WidgetBridgePlugin {
   /**
-   * Returns the value from the user’s defaults/shared preferences associated with the specified key.
+   * Reads the stored string for the specified key. If the key is missing, iOS returns
+   * `results: null` and Android omits `results`.
    *
    * - iOS: Uses UserDefaults with app group support.
    * - Android: Uses SharedPreferences with private app storage.
@@ -36,7 +37,7 @@ export interface WidgetBridgePlugin {
   removeItem(options: UserDefaultsOptions): Promise<DataResults<boolean>>;
 
   /**
-   * Reloads timelines for all configured widgets in the app.
+   * Requests a refresh for all configured widgets in the app. The OS schedules the update.
    *
    * - iOS: Triggers WidgetCenter reload.
    * - Android: Triggers AppWidgetManager update using registered widget class names.
@@ -50,7 +51,7 @@ export interface WidgetBridgePlugin {
    * Reloads timelines for all widgets of a specified kind.
    *
    * - iOS: Triggers reload of specific widget kind.
-   * - Android: Triggers update for specific widget kinds if matched in registered widget class names.
+   * - Android: Takes the fully qualified class name of the widget provider.
    *
    * @param {TimelinesOptions} options
    * @since 7.0.0
@@ -61,8 +62,7 @@ export interface WidgetBridgePlugin {
   /**
    * Registers widget provider class names for dynamic timeline updates on Android.
    *
-   * - iOS: No-op.
-   * - Android: Used to register widget classes for reloadAllTimelines.
+   * - Android: Used by `reloadAllTimelines` and `requestWidget`.
    *
    * @param {RegisteredWidgetsOptions} options
    * @since 7.0.0
@@ -74,7 +74,7 @@ export interface WidgetBridgePlugin {
    * Retrieves current widget configurations.
    *
    * - iOS: Returns active widget info via WidgetCenter.
-   * - Android: Not supported (returns empty or dummy data).
+   * - Android: Returns `"not supported"`.
    *
    * @since 7.0.0
    * @returns {Promise<DataResults<any>>} Promise resolving to configuration data.
@@ -84,12 +84,10 @@ export interface WidgetBridgePlugin {
   /**
    * Requests the user to pin the widget to their home screen.
    *
-   * - iOS: Not supported (no equivalent functionality).
-   * - Android: Uses AppWidgetManager's `requestPinAppWidget` to prompt the user to add a widget.
+   * On supported Android launchers, prompts the user to add the first registered widget.
    *
-   *
-   * @since 7.0.0
-   * @returns {Promise<DataResults<boolean>>} Promise that resolves when the request has been made.
+   * @since 8.1.0
+   * @returns {Promise<DataResults<boolean>>} Whether the launcher accepted the request for confirmation.
    */
   requestWidget(): Promise<DataResults<boolean>>;
 }
@@ -103,14 +101,14 @@ export interface UserDefaultsOptions {
   key: string;
 
   /**
-   * User defaults database name which holds and organizes key/value pairs
+   * iOS App Group identifier or Android SharedPreferences file name.
    *
    * @since 7.0.0
    */
   group: string;
 
   /**
-   * The value to set in storage with the associated key
+   * The string to store. Required by `setItem`.
    *
    * @since 7.0.0
    */
@@ -119,7 +117,7 @@ export interface UserDefaultsOptions {
 
 export interface TimelinesOptions {
   /**
-   * A string that identifies the widget and matches the value you used when you created the widget’s configuration
+   * The WidgetKit kind on iOS, or the widget provider's fully qualified class name on Android.
    *
    * @since 7.0.0
    */

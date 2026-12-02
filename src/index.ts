@@ -1,7 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 
-import { WidgetBridgePlugin } from './definitions';
+import type { WidgetBridgePlugin } from './definitions.js';
 
 const WidgetBridgePlugin = registerPlugin<WidgetBridgePlugin>('WidgetBridgePlugin');
-export * from './definitions';
+export type * from './definitions.js';
 export { WidgetBridgePlugin };

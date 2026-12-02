@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+  workflow_call:
 
 permissions:
   contents: read
@@ -19,19 +20,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platforms;android-37.0 build-tools;37.0.0
 
       - name: Install dependencies
         run: npm ci
@@ -42,79 +48,90 @@ jobs:
       - name: Check formatting
         run: npm run prettier -- --check
 
+      - name: Build and pack plugin
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Verify Android build and tests
+        working-directory: android
+        run: ./gradlew build --no-daemon
+
+  ios:
+    name: Plugin and Example App (iOS)
+    runs-on: xcode-27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            example-app/package-lock.json
+
+      - name: Install plugin dependencies
+        run: npm ci
+
+      - name: Verify iOS plugin
+        run: npm run verify:ios
+
       - name: Build plugin
         run: npm run build
 
-      - name: Verify Android build/tests
-        working-directory: android
-        run: ./gradlew clean build test --no-daemon
+      - name: Install and build example app
+        working-directory: example-app
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
 
-  plugin-ios:
-    name: Plugin (iOS)
-    runs-on: macos-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Verify iOS build
-        run: npm run verify:ios
+      - name: Build example app and widget extension
+        working-directory: example-app
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Release -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO build
 
   example-app-android:
     name: Example App (Web + Android)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: |
             package-lock.json
             example-app/package-lock.json
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Install plugin dependencies
-        run: npm ci
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platforms;android-37.0 build-tools;37.0.0
 
-      - name: Build plugin
-        run: npm run build
+      - name: Install and build plugin
+        run: |
+          npm ci
+          npm run build
 
-      - name: Pack plugin tarball
-        run: echo "PLUGIN_TGZ=$(npm pack --silent)" >> "$GITHUB_ENV"
-
-      - name: Install example app dependencies
+      - name: Install and build example app
         working-directory: example-app
-        run: npm ci
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
 
-      - name: Install packaged plugin in example app
-        working-directory: example-app
-        run: npm install --no-save "../${PLUGIN_TGZ}"
-
-      - name: Build example app web
-        working-directory: example-app
-        run: npm run build
-
-      - name: Sync Capacitor Android project
-        working-directory: example-app
-        run: npx cap sync android
-
-      - name: Build and unit test example app Android
+      - name: Build and test example app including R8
         working-directory: example-app/android
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleRelease --no-daemon
