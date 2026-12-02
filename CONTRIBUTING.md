@@ -16,4 +16,4 @@ Use Node.js 24 or later and install the locked dependencies with `npm ci`.
 3. After CI passes, push a `v<version>` tag that matches `package.json`. The release workflow reruns the platform checks before publishing to npm.
 4. Use the corresponding changelog entry for the GitHub release notes.
 
-The npm publish job supports a trusted publisher configured for this repository and `release.yml`. It can also use the existing `NPM_TOKEN` repository secret.
+The npm publish job authenticates with OpenID Connect. In the npm package settings, authorize GitHub Actions for `kisimediaDE/capacitor-widget-bridge` and `release.yml`, leave the environment name blank, and enable **Allow npm publish**. [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/#for-github-actions)
