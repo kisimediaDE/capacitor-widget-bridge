@@ -1,6 +1,6 @@
 import AppIntents
+import Foundation
 
-@available(iOS 16.0, *)
 struct ConfigurationAppIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource { "Widget Text Config" }
     static var description: IntentDescription {

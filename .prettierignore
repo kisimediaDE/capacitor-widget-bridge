@@ -1,1 +1,6 @@
-example-app
+.build/
+.swiftpm/
+build/
+dist/
+example-app/android/
+example-app/ios/

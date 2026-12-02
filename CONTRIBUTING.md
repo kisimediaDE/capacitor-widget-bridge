@@ -1,52 +1,19 @@
 # Contributing
 
-This guide provides instructions for contributing to this Capacitor plugin.
+## Development
 
-## Developing
+Use Node.js 24 or later and install the locked dependencies with `npm ci`.
 
-### Local Setup
-
-1. Fork and clone the repo.
-1. Install the dependencies.
-
-    ```shell
-    npm install
-    ```
-
-1. Install SwiftLint if you're on macOS.
-
-    ```shell
-    brew install swiftlint
-    ```
-
-### Scripts
-
-#### `npm run build`
-
-Build the plugin web assets and generate plugin API documentation using [`@capacitor/docgen`](https://github.com/ionic-team/capacitor-docgen).
-
-It will compile the TypeScript code from `src/` into ESM JavaScript in `dist/esm/`. These files are used in apps with bundlers when your plugin is imported.
-
-Then, Rollup will bundle the code into a single file at `dist/plugin.js`. This file is used in apps without bundlers by including it as a script in `index.html`.
-
-#### `npm run verify`
-
-Build and validate the web and native projects.
-
-This is useful to run in CI to verify that the plugin builds for all platforms.
-
-#### `npm run lint` / `npm run fmt`
-
-Check formatting and code quality, autoformat/autofix if possible.
-
-This template is integrated with ESLint, Prettier, and SwiftLint. Using these tools is completely optional, but the [Capacitor Community](https://github.com/capacitor-community/) strives to have consistent code style and structure for easier cooperation.
+- `npm run build` generates the API reference and builds the ESM, CommonJS, and browser bundles.
+- `npm run lint` checks TypeScript and formatting. On macOS, install SwiftLint with `brew install swiftlint` to include Swift.
+- `npm run verify` builds the plugin for iOS, Android, and web. iOS requires Xcode 27 or later. Android requires JDK 21, the Android SDK 37 platform and Build Tools 37.0.0.
+- Follow the [example app instructions](./example-app/README.md) to test storage and widget refresh on each platform.
 
 ## Publishing
 
-There is a `prepublishOnly` hook in `package.json` which prepares the plugin before publishing, so all you need to do is run:
+1. Set the release version in `package.json`, update both npm lockfiles, and add the release notes to [CHANGELOG.md](./CHANGELOG.md).
+2. Run `npm pack --dry-run` and check that the bundle, native sources, Android consumer rules, and iOS privacy manifest are included. Packing and publishing build the package automatically.
+3. After CI passes, push a `v<version>` tag that matches `package.json`. The release workflow reruns the platform checks before publishing to npm.
+4. Use the corresponding changelog entry for the GitHub release notes.
 
-```shell
-npm publish
-```
-
-> **Note**: The [`files`](https://docs.npmjs.com/cli/v7/configuring-npm/package-json#files) array in `package.json` specifies which files get published. If you rename files/directories or add files elsewhere, you may need to update it.
+The npm publish job supports a trusted publisher configured for this repository and `release.yml`. It can also use the existing `NPM_TOKEN` repository secret.

@@ -7,21 +7,21 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
-import androidx.annotation.RequiresApi;
+import android.util.Log;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
-import org.json.JSONException;
 
 @CapacitorPlugin(name = "WidgetBridgePlugin")
 public class WidgetBridgePlugin extends Plugin {
 
-    public static String[] registeredWidgetProviders = new String[] {};
+    private static final String TAG = "WidgetBridgePlugin";
+    public static volatile String[] registeredWidgetProviders = new String[] {};
 
     private SharedPreferences getPrefs(String group) {
         return getContext().getSharedPreferences(group, Context.MODE_PRIVATE);
@@ -77,21 +77,11 @@ public class WidgetBridgePlugin extends Plugin {
 
     @PluginMethod
     public void reloadAllTimelines(PluginCall call) {
-        Context context = getContext();
-
         for (String className : registeredWidgetProviders) {
             try {
-                Class<?> widgetClass = Class.forName(className);
-                ComponentName componentName = new ComponentName(context, widgetClass);
-                int[] ids = AppWidgetManager.getInstance(context).getAppWidgetIds(componentName);
-                if (ids.length > 0) {
-                    Intent updateIntent = new Intent(context, widgetClass);
-                    updateIntent.setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
-                    updateIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
-                    context.sendBroadcast(updateIntent);
-                }
+                reloadWidget(className);
             } catch (ClassNotFoundException e) {
-                e.printStackTrace();
+                Log.w(TAG, "Widget class not found: " + className, e);
             }
         }
 
@@ -107,47 +97,48 @@ public class WidgetBridgePlugin extends Plugin {
             return;
         }
 
-        Context context = getContext();
         try {
-            Class<?> widgetClass = Class.forName(kind);
-            ComponentName componentName = new ComponentName(context, widgetClass);
-            int[] ids = AppWidgetManager.getInstance(context).getAppWidgetIds(componentName);
-            if (ids.length > 0) {
-                Intent updateIntent = new Intent(context, widgetClass);
-                updateIntent.setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
-                updateIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
-                context.sendBroadcast(updateIntent);
-            }
+            reloadWidget(kind);
             call.resolve(new JSObject().put("results", true));
         } catch (ClassNotFoundException e) {
-            e.printStackTrace();
             call.reject("Widget class not found: " + kind);
         }
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.N)
+    private void reloadWidget(String className) throws ClassNotFoundException {
+        Context context = getContext();
+        Class<?> widgetClass = Class.forName(className);
+        ComponentName component = new ComponentName(context, widgetClass);
+        int[] ids = AppWidgetManager.getInstance(context).getAppWidgetIds(component);
+
+        if (ids.length > 0) {
+            Intent updateIntent = new Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).setComponent(component);
+            updateIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
+            context.sendBroadcast(updateIntent);
+        }
+    }
+
     @PluginMethod
-    public void setRegisteredWidgets(PluginCall call) throws JSONException {
+    public void setRegisteredWidgets(PluginCall call) {
         JSArray widgets = call.getArray("widgets");
         if (widgets == null) {
             call.reject("Missing widgets array");
             return;
         }
 
-        List<String> list = widgets
-            .toList()
-            .stream()
-            .filter((obj) -> obj instanceof String)
-            .map((obj) -> (String) obj)
-            .collect(Collectors.toList());
+        List<String> providerNames = new ArrayList<>();
+        for (int i = 0; i < widgets.length(); i++) {
+            if (widgets.opt(i) instanceof String providerName) {
+                providerNames.add(providerName);
+            }
+        }
 
-        registeredWidgetProviders = list.toArray(new String[0]);
+        registeredWidgetProviders = providerNames.toArray(new String[0]);
         call.resolve(new JSObject().put("results", true));
     }
 
     @PluginMethod
     public void getCurrentConfigurations(PluginCall call) {
-        // Nicht direkt umsetzbar wie in iOS
         call.resolve(new JSObject().put("results", "not supported"));
     }
 
@@ -155,18 +146,14 @@ public class WidgetBridgePlugin extends Plugin {
     public void requestWidget(PluginCall call) {
         Context context = getContext();
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            call.reject("This feature requires Android O (API level 26) or higher.");
-            return;
-        }
-
-        if (registeredWidgetProviders.length == 0) {
+        String[] providers = registeredWidgetProviders;
+        if (providers.length == 0) {
             call.reject("No registered widget provider");
             return;
         }
 
         try {
-            Class<?> widgetClass = Class.forName(registeredWidgetProviders[0]); // get first class
+            Class<?> widgetClass = Class.forName(providers[0]);
             ComponentName myWidgetProvider = new ComponentName(context, widgetClass);
 
             AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(context);
@@ -181,8 +168,8 @@ public class WidgetBridgePlugin extends Plugin {
                         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : PendingIntent.FLAG_IMMUTABLE)
                 );
 
-                appWidgetManager.requestPinAppWidget(myWidgetProvider, null, successCallback);
-                call.resolve(new JSObject().put("results", true));
+                boolean requested = appWidgetManager.requestPinAppWidget(myWidgetProvider, null, successCallback);
+                call.resolve(new JSObject().put("results", requested));
             } else {
                 call.reject("Pinning not supported");
             }

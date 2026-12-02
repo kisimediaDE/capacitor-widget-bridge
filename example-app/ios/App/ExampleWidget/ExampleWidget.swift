@@ -27,7 +27,7 @@ struct Provider: AppIntentTimelineProvider {
     > {
         let text = loadWidgetText()
         let entry = SimpleEntry(date: Date(), text: text, configuration: configuration)
-        return Timeline(entries: [entry], policy: .atEnd)
+        return Timeline(entries: [entry], policy: .never)
     }
 
     private func loadWidgetText() -> String {
@@ -49,6 +49,7 @@ struct ExampleWidgetEntryView: View {
                 .multilineTextAlignment(.center)
         }
         .padding()
+        .containerBackground(.fill.tertiary, for: .widget)
     }
 }
 
@@ -67,11 +68,8 @@ struct ExampleWidget: Widget {
     }
 }
 
-#if compiler(>=5.9)
-@available(iOS 17.0, *)
 #Preview(as: .systemSmall) {
     ExampleWidget()
 } timeline: {
     SimpleEntry(date: .now, text: "Example", configuration: .previewIntent)
 }
-#endif
